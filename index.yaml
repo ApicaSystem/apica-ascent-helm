@@ -5,8 +5,82 @@ entries:
       category: Observability
       licenses: Apache-2.0
     apiVersion: v2
+    appVersion: v4.0.2
+    created: "2026-11-30T07:49:11.205734-05:00"
+    dependencies:
+    - alias: cnpg
+      condition: cnpg.enabled
+      name: cluster
+      repository: https://cloudnative-pg.github.io/charts
+      version: 0.6.1
+    - condition: global.chart.flash-coffee
+      name: flash-coffee
+      repository: ""
+      version: 1.0.0
+    - condition: global.chart.flash-discovery
+      name: flash-discovery
+      repository: ""
+      version: 1.0.0
+    - condition: global.chart.prometheus
+      name: kube-prometheus-stack
+      repository: https://prometheus-community.github.io/helm-charts
+      version: 91.9.0
+    - condition: global.chart.logiq-flash
+      name: logiq-flash
+      repository: ""
+      version: 1.0.0
+    - condition: global.chart.logiqctl
+      name: logiqctl
+      repository: ""
+      version: 1.0.0
+    - alias: redis
+      condition: global.chart.redis
+      name: valkey
+      repository: https://valkey.io/valkey-helm
+      version: 0.12.0
+    - condition: global.chart.thanos
+      name: thanos
+      repository: oci://ghcr.io/thanos-community/helm-charts
+      version: 0.46.0
+    description: Apica Ascent - Cloud-native observability platform
+    digest: d91cf275561cb41f5f94c6ea880da21482e2752aeaa988930ba22458d1dc546f
+    home: https://apica.io
+    icon: https://www.apica.io/wp-content/uploads/2023/01/apica-logo-white-2022.png
+    keywords:
+    - apica
+    - ascent
+    - observability
+    - logging
+    - monitoring
+    - tracing
+    - metrics
+    - gateway-api
+    - envoy-gateway
+    kubeVersion: '>=1.24.0-0'
+    maintainers:
+    - email: eric.sproul@apica.io
+      name: esproul
+    - email: kumar.vishnu@apica.io
+      name: vishnu
+    - email: lokesh.sm@apica.io
+      name: lokesh
+    - email: manchal.sharma@apica.io
+      name: manchal
+    - email: support@apica.io
+      name: support
+    name: apica-ascent
+    sources:
+    - https://github.com/apica-io/apica-ascent-helm
+    type: application
+    urls:
+    - apica-ascent-4.0.0.tgz
+    version: 4.0.0
+  - annotations:
+      category: Observability
+      licenses: Apache-2.0
+    apiVersion: v2
     appVersion: v3.0.7
-    created: "2026-10-01T09:20:02.303253-04:00"
+    created: "2026-11-30T07:49:11.149321-05:00"
     dependencies:
     - alias: cnpg
       condition: cnpg.enabled
@@ -95,7 +169,7 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v2.16.6
-    created: "2026-10-01T09:20:02.279023-04:00"
+    created: "2026-11-30T07:49:11.127141-05:00"
     dependencies:
     - alias: cnpg
       condition: cnpg.enabled
@@ -149,7 +223,7 @@ entries:
       repository: https://charts.bitnami.com/bitnami
       version: 8.2.5
     description: Apica Ascent - Cloud-native observability platform
-    digest: fd34ea5f0eb367cea826cc40d651adf873d1e7d9e89596de037309463ce9d434
+    digest: d766d092b1e04432acf84516238e2f77737434ede97b4a7252e1baedd66ec786
     home: https://apica.io
     icon: https://www.apica.io/wp-content/uploads/2023/01/apica-logo-white-2022.png
     keywords:
@@ -179,4 +253,4 @@ entries:
     urls:
     - apica-ascent-3.1.6.tgz
     version: 3.1.6
-generated: "2026-10-01T09:20:02.250033-04:00"
+generated: "2026-11-30T07:49:11.103531-05:00"
