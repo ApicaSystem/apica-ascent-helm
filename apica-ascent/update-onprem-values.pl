@@ -64,11 +64,13 @@ foreach my $size (@tshirts) {
     $clone->{global}{environment}{admin_password}        = '##ADMIN_ACCOUNT_PASSWORD##';
     $clone->{global}{environment}{admin_org}             = '##ADMIN_ORGANIZATION##';
     $clone->{global}{environment}{admin_email}           = '##ADMIN_EMAIL##';
-    $clone->{postgres}{postgresqlPostgresPassword}       = '##YOUR_POSTGRES_ROOT_PASSWORD##';
-    $clone->{postgres}{postgresqlPassword}               = '##YOUR_POSTGRES_PASSWORD##';
+    $clone->{cnpg}{superuserSecret}{password}            = '##YOUR_POSTGRES_PASSWORD##';
 
     # Kafka client always disabled
     $clone->{'logiq-flash'}{kafka_client}{enabled} = $JSON::PP::false;
+
+    # Enable Prometheus CRDs
+    $clone->{'kube-prometheus-stack'}{crds}{enabled} = $JSON::PP::true;
 
     # Remove flash-discovery image/persistence, let vendored chart take care of it
     delete $clone->{'flash-discovery'}{image};
@@ -78,8 +80,7 @@ foreach my $size (@tshirts) {
     $clone->{'logiq-flash'}{secrets_name} = 'my-ascent-ingest';
     $clone->{gateway}{tls}{secretName} = 'my-ascent-ingress';
 
-    # Turn off cnpg by default
-    $clone->{cnpg}{enabled} = $JSON::PP::false;
+    # Turn off cnpg backups by default
     $clone->{cnpg}{backups}{enabled} = $JSON::PP::false;
 
     # Envoy proxy annotations not needed

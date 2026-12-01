@@ -320,8 +320,6 @@ prometheus:
     persistence:
       enabled: true
       size: 20Gi
-    image:
-      repository: bitnamilegacy/alertmanager
   prometheus:
     resources:
       requests:
@@ -352,7 +350,7 @@ prometheus:
           memory: 200Mi
 kube-prometheus-stack:
   crds:
-    enabled: false
+    enabled: true
   prometheus:
     enabled: false
   alertmanager:
@@ -504,13 +502,13 @@ global:
     s3gateway: false
     thanos: true
 cnpg:
-  enabled: false
+  enabled: true
   fullnameOverride: ''
   namespaceOverride: ''
   superuserSecret:
     name: ascent-db-superuser
     username: postgres
-    password: postgres
+    password: '##YOUR_POSTGRES_PASSWORD##'
   mode: standalone
   recovery:
     method: import
@@ -606,6 +604,3 @@ vault:
   kafkaClientCertDomain: example.com
 perfectscale:
   enabled: false
-postgres:
-  postgresqlPostgresPassword: '##YOUR_POSTGRES_ROOT_PASSWORD##'
-  postgresqlPassword: '##YOUR_POSTGRES_PASSWORD##'
