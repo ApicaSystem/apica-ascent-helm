@@ -92,7 +92,6 @@ foreach my $size (@tshirts) {
 
     # Reduce memory limits for single-node
     if ($size eq 'single') {
-        $clone->{postgres}{resources}{limits}{memory}               = '8000Mi';
         $clone->{prometheus}{prometheus}{resources}{limits}{memory} = '2000Mi';
         $clone->{redis}{master}{resources}{limits}{memory}          = '2000Mi';
     }
