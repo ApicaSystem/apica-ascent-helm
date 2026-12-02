@@ -544,9 +544,7 @@ cnpg:
       value: us-ashburn-1
     - name: AWS_REQUEST_CHECKSUM_CALCULATION
       value: when_required
-    affinity:
-      nodeSelector:
-        apica-node-pool: common
+    affinity: {}
     resources:
       requests:
         cpu: 500m
