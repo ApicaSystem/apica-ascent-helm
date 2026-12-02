@@ -83,6 +83,9 @@ foreach my $size (@tshirts) {
     # Turn off cnpg backups by default
     $clone->{cnpg}{backups}{enabled} = $JSON::PP::false;
 
+    # Remove cnpg node affinity
+    $clone->{cnpg}{cluster}{affinity} = {};
+
     # Envoy proxy annotations not needed
     delete $clone->{envoyGateway}{envoyProxy}{provider}{service}{annotations};
 
