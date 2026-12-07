@@ -1,5 +1,5 @@
 {{- if .Values.sync.pdb.enabled }}
-# PodDisruptionBudget: keeps N-1 sync pods alive during node drains and cluster upgrades.
+# PodDisruptionBudget: evicts at most maxUnavailable sync pods at a time during node drains and cluster upgrades.
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
@@ -15,7 +15,7 @@ metadata:
     app.kubernetes.io/managed-by: {{ .Release.Service }}
     helm.sh/chart: {{ template "logiq-flash.chart" . }}
 spec:
-  minAvailable: {{ .Values.sync.pdb.minAvailable }}
+  maxUnavailable: {{ .Values.sync.pdb.maxUnavailable }}
   selector:
     matchLabels:
       app: {{ template "logiq-flash.name" . }}-sync
