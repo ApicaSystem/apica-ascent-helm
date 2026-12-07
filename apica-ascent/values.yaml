@@ -528,7 +528,7 @@ global:
   toolbox:
     image:
       repository: logiqai/toolbox
-      tag: 2.1.0
+      tag: 2.1.1
   environment:
     logiq_flash_host: logiq-flash
     logiq_flash_port: 9999
