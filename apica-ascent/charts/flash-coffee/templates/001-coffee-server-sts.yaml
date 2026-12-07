@@ -128,7 +128,7 @@ spec:
             - -c
             - >
               until pg_isready -h $(POSTGRES_HOST) -p {{ .Values.global.environment.postgres_port }}
-              -d "${DATABASE_URL%%\?*}"; do echo waiting for database; sleep 1; done;
+              -d "${DATABASE_URL%\?sslmode=*}"; do echo waiting for database; sleep 1; done;
 
       volumes:
         {{- if .Values.global.sharedSecretName }}
