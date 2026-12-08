@@ -394,10 +394,25 @@ prometheus:
   alertmanager:
     enabled: true
     replicaCount: 1
+    # Pinned so a kube-prometheus-stack bump cannot change the Alertmanager
+    # version unseen (the operator otherwise picks its own default).
+    # global.imageRegistry, when set, replaces registry.
+    image:
+      registry: quay.io
+      repository: prometheus/alertmanager
+      tag: v0.34.0
     persistence:
       enabled: true
       size: 20Gi
   prometheus:
+    # Pinned so a kube-prometheus-stack bump cannot change the Prometheus
+    # version unseen (the operator otherwise picks the newest version it
+    # supports). Check the operator's compatibility list when bumping either.
+    # global.imageRegistry, when set, replaces registry.
+    image:
+      registry: quay.io
+      repository: prometheus/prometheus
+      tag: v3.14.0
     resources:
       requests:
         memory: 15Gi
@@ -416,6 +431,13 @@ prometheus:
         value: 2h
     thanos:
       create: true
+      # Thanos sidecar, pinned for the same reason as the Prometheus image.
+      # Keep in step with the Thanos version of the thanos subchart.
+      # global.imageRegistry, when set, replaces registry.
+      image:
+        registry: quay.io
+        repository: thanos/thanos
+        tag: v0.42.4
       objectStorageConfig:
         secretName: thanos-objstore-secret
         secretKey: objstore.yml

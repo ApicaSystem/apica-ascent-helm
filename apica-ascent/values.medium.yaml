@@ -317,10 +317,18 @@ prometheus:
   alertmanager:
     enabled: true
     replicaCount: 1
+    image:
+      registry: quay.io
+      repository: prometheus/alertmanager
+      tag: v0.34.0
     persistence:
       enabled: true
       size: 20Gi
   prometheus:
+    image:
+      registry: quay.io
+      repository: prometheus/prometheus
+      tag: v3.14.0
     resources:
       requests:
         memory: 500Mi
@@ -339,6 +347,10 @@ prometheus:
       value: 2h
     thanos:
       create: true
+      image:
+        registry: quay.io
+        repository: thanos/thanos
+        tag: v0.42.4
       objectStorageConfig:
         secretName: thanos-objstore-secret
         secretKey: objstore.yml
