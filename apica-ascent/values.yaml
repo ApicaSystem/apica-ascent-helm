@@ -767,3 +767,10 @@ vault:
 
 perfectscale:
   enabled: false
+
+namespaceLabels:
+  enabled: true
+  environment: ""
+  customer: ""
+  customerCostType: Internal
+  owner: Operations
