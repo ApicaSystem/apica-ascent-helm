@@ -90,7 +90,63 @@ replica):
 ```yaml
 global:
   environment:
-    rate_limit_flags: "-rl_type=tokenbucket -max_bytes_per_sec=346729"
+    rate_limit_flags: "-rl_type=tokenbucket -max_bytes_per_sec=745654"
+```
+
+## Flash autoscaling (KEDA)
+
+Off by default (`flash.keda.enabled: false`). With it off, flash shutdown and
+StatefulSet behaviour are unchanged. Turning it on requires the KEDA operator in
+the cluster and changes, in addition to rendering the `ScaledObject`:
+
+- `podManagementPolicy: Parallel` and
+  `persistentVolumeClaimRetentionPolicy.whenScaled: Delete` (applies to manual
+  scale-downs too).
+- A preStop hook that sleeps, then flushes to S3 via `/flush` and
+  `/flush/status` on port 8080 (needs a flash image that serves them), with
+  `terminationGracePeriodSeconds` raised to 1080s. Rolling restarts and node
+  drains can take up to ~18 min per pod.
+
+`podManagementPolicy` is immutable, so toggling `flash.keda.enabled` on an
+existing release needs a one-time manual step before the sync. Orphan-delete the
+StatefulSet; the pods and PVCs keep running and are adopted by the recreated
+StatefulSet, so there is no ingest outage:
+
+```sh
+kubectl -n <namespace> delete statefulset logiq-flash --cascade=orphan
+```
+
+Argo CD's `Force=true,Replace=true` sync option also works but deletes the pods
+with the StatefulSet (all flash pods restart at once); `Replace=true` alone is
+rejected for this field.
+
+KEDA owns `spec.replicas` once enabled; the Argo Application must ignore
+`/spec/replicas` on the flash StatefulSet (`ignoreDifferences` with
+`RespectIgnoreDifferences=true`).
+
+`flash.licenseSync.enabled` (requires KEDA) runs a CronJob that patches the
+ScaledObject's `maxReplicaCount` from the license and the EnvoyProxy's OCI LB
+flex-max annotation. Both are chart-owned, so ignore them too or every sync
+reverts the patch:
+
+```yaml
+spec:
+  ignoreDifferences:
+    - group: apps
+      kind: StatefulSet
+      name: logiq-flash
+      jsonPointers: [/spec/replicas]
+    - group: keda.sh
+      kind: ScaledObject
+      name: logiq-flash
+      jsonPointers: [/spec/maxReplicaCount]
+    - group: gateway.envoyproxy.io
+      kind: EnvoyProxy
+      jsonPointers:
+        - /spec/provider/kubernetes/envoyService/annotations/service.beta.kubernetes.io~1oci-load-balancer-shape-flex-max
+  syncPolicy:
+    syncOptions:
+      - RespectIgnoreDifferences=true
 ```
 
 ## Database: CNPG

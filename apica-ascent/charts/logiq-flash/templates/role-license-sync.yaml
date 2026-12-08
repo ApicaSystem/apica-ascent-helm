@@ -1,0 +1,42 @@
+{{- if and .Values.flash.keda.enabled .Values.flash.licenseSync.enabled }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ template "logiq-flash.fullname" . }}-license-sync
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ template "logiq-flash.name" . }}
+    chart: {{ template "logiq-flash.chart" . }}
+    release: {{ .Release.Name }}
+    heritage: {{ .Release.Service }}
+rules:
+# Scoped to exactly this one ScaledObject — nothing else.
+- apiGroups:
+  - keda.sh
+  resources:
+  - scaledobjects
+  resourceNames:
+  - {{ template "logiq-flash.name" . }}
+  verbs:
+  - get
+  - patch
+# Scoped to exactly this one EnvoyProxy CR — nothing else.
+- apiGroups:
+  - gateway.envoyproxy.io
+  resources:
+  - envoyproxies
+  resourceNames:
+  - {{ .Release.Name }}-envoy-config
+  verbs:
+  - get
+  - patch
+# Read-only: scoped to exactly this one StatefulSet, to read its live rate-limit arg.
+- apiGroups:
+  - apps
+  resources:
+  - statefulsets
+  resourceNames:
+  - {{ template "logiq-flash.name" . }}
+  verbs:
+  - get
+{{- end }}
