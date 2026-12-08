@@ -8,19 +8,29 @@ metadata:
     chart: {{ template "logiq-flash.chart" . }}
     release: {{ .Release.Name }}
     heritage: {{ .Release.Service }}
+  {{- if .Values.flash.keda.enabled }}
+  # Temporary: podManagementPolicy is immutable, so the first sync with KEDA enabled must
+  # delete and recreate this StatefulSet (Replace alone is still rejected). Every sync while
+  # this is present recreates it and restarts all flash pods; remove once rolled out.
+  annotations:
+    argocd.argoproj.io/sync-options: Force=true,Replace=true
+  {{- end }}
 spec:
   serviceName: {{ template "logiq-flash.name" . }}-headless
   # Seeds the initial count only. Once flash.keda.enabled=true the HPA owns spec.replicas, so
   # the Argo Application must ignore /spec/replicas here (ignoreDifferences plus
   # RespectIgnoreDifferences=true — the latter is required, or Argo still sends the field).
   # Otherwise every sync reapplies this value, bypassing the HPA scaleDown policy and deleting
-  # all surplus pods at once, each starting its own 1050s S3 flush. Observed 2026-08-14: a sync
-  # dropped 7 -> 2, killing 5 pods in one step despite a 1 pod / 150s policy.
+  # all surplus pods at once, each starting its own long S3 flush.
   replicas: {{ .Values.replicaCount }}
+  {{- if .Values.flash.keda.enabled }}
+  # podManagementPolicy is immutable: enabling KEDA on an existing release requires
+  # `kubectl delete statefulset <name> --cascade=orphan` before the sync (see README).
   podManagementPolicy: Parallel
   persistentVolumeClaimRetentionPolicy:
     whenDeleted: Retain
     whenScaled: Delete
+  {{- end }}
   selector:
     matchLabels:
       app: {{ template "logiq-flash.name" . }}
@@ -51,9 +61,15 @@ spec:
         release: {{ .Release.Name }}
     spec:
       serviceAccountName: logiq-flash
-      # Budget: flushCurlTimeoutSeconds + 60s status-poll + 60s SIGTERM-flush + 30s overhead.
-      # Set via values.flash.terminationGracePeriodSeconds (default 1050s).
+      {{- if .Values.flash.keda.enabled }}
+      # Budget: preStopSleepSeconds + flushCurlTimeoutSeconds + 60s status-poll + 60s SIGTERM-flush
+      # + 30s overhead. Set via values.flash.terminationGracePeriodSeconds.
       terminationGracePeriodSeconds: {{ .Values.flash.terminationGracePeriodSeconds }}
+      {{- else }}
+      # 120s kept intentionally — flash drains active TCP connections from log shippers.
+      # preStop(30s) fills the LB-drain gap; budget: 30s preStop + 90s SIGTERM = 120s.
+      terminationGracePeriodSeconds: 120
+      {{- end }}
 
       # Zone-only spread — hard podAntiAffinity already covers the hostname dimension.
       {{- if .Values.flash.topologySpreadConstraints.enabled }}
@@ -211,10 +227,14 @@ spec:
           args:
             - -c
             - /flash/bin/flash -config /flash/config/config.yaml -install_root /flash -runtime_folder /flash/db -discovery_domain $(DISCOVERY_DOMAIN) -discovery_url $(DISCOVERY_URL) -discovery_id flash1 -pg_max_idle_conns 3 -pg_max_open_Conns 5 -postgres_timeout 20s -workers {{ include "logiq-flash.flashWorkers" . }} -connection_channel_size 10 --pg_conn_max_lifetime 5m {{ .Values.global.environment.extraflag }} {{- if eq (toString .Values.logflow_only.enabled) "true" }} {{ .Values.logflow_only.args }} {{- else }} {{ .Values.global.environment.rate_limit_flags }} {{- end }} {{- if .Values.kafka_client.enabled }} {{ .Values.kafka_client.kafka_args }} {{- end }}
-          # PreStop: blocking flush to S3 before kubelet sends SIGTERM.
+          {{- if .Values.flash.keda.enabled }}
+          # PreStop: blocking flush to S3 before kubelet sends SIGTERM, so a KEDA scale-down
+          # (whenScaled: Delete) doesn't lose unflushed local state with the PVC.
+          # 0. Sleep first to cover the LB-drain gap, same as the non-KEDA hook.
           # 1. POST /flush blocks until flush is done (wait=true) or curl timeout fires.
           # 2. Poll /flush/status as a safety net in case wait=true returned early.
           # SIGTERM then triggers a fast second flush (near-instant — data already flushed).
+          # Requires a flash image that serves /flush and /flush/status on 8080.
           lifecycle:
             preStop:
               exec:
@@ -222,6 +242,7 @@ spec:
                   - /bin/sh
                   - -c
                   - |
+                    sleep {{ .Values.flash.preStopSleepSeconds }}
                     t1=$(date +%s%3N); t1h=$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)
                     echo "{\"ts\":${t1},\"ts_human\":\"${t1h}\",\"event\":\"T1_prestop_flush_start\",\"pod\":\"${HOSTNAME}\"}"
 
@@ -242,6 +263,13 @@ spec:
 
                     t3=$(date +%s%3N); t3h=$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)
                     echo "{\"ts\":${t3},\"ts_human\":\"${t3h}\",\"event\":\"T3_flush_complete\",\"pod\":\"${HOSTNAME}\"}"
+          {{- else }}
+          # 30s sleep before SIGTERM — more persistent connections than other workloads.
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep {{ .Values.flash.preStopSleepSeconds }}"]
+          {{- end }}
           env:
             - name: CONFIG_HASH
               value: {{ include "logiq-flash.confighash" . | quote }}

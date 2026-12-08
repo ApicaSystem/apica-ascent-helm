@@ -1,4 +1,4 @@
-{{- if .Values.flash.licenseSync.enabled }}
+{{- if and .Values.flash.keda.enabled .Values.flash.licenseSync.enabled }}
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -58,6 +58,10 @@ spec:
               value: {{ template "logiq-flash.name" . }}
             - name: ENVOY_PROXY_NAME
               value: {{ .Release.Name }}-envoy-config
+            - name: MIN_REPLICAS
+              value: {{ .Values.flash.keda.minReplicas | quote }}
+            - name: LB_MIN_MBPS
+              value: {{ .Values.flash.licenseSync.lbMinMbps | quote }}
             - name: FLASH_STATEFULSET_NAME
               value: {{ template "logiq-flash.name" . }}
             - name: FETCH_DATA_URL

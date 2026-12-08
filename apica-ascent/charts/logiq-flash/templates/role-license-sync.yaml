@@ -1,4 +1,4 @@
-{{- if .Values.flash.licenseSync.enabled }}
+{{- if and .Values.flash.keda.enabled .Values.flash.licenseSync.enabled }}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:

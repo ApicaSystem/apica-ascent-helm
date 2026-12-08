@@ -56,6 +56,9 @@ spec:
       metadata:
         serverAddress: {{ .Values.flash.keda.prometheusAddress | default (printf "http://prometheus-operated.%s.svc:9090" .Release.Namespace) }}
         threshold: {{ $threshold | quote }}
+        # Missing data (scrape broken, labels changed) must error into fallback rather than
+        # read as 0 and scale down to minReplicas under load.
+        ignoreNullValues: "false"
         query: |
           (
             (
@@ -76,7 +79,7 @@ spec:
                 > bool 0
               )
             )
-          ) or vector(0)
+          )
     # Memory/CPU triggers disabled: PerfectScale owns resource sizing via in-place resize,
     # which would fight a utilization-based trigger. Tradeoff: a scale-down can stall until
     # Terminating pods finish draining, since only resource metrics see through that state.

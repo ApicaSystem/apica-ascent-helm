@@ -39,11 +39,15 @@ flash:
     enabled: true
     minAvailable: 1
 
-  # Graceful shutdown via PreStop flush before SIGTERM.
-  # Budget: flushCurlTimeoutSeconds(900) + status-poll-max(60) + SIGTERM-buffer(60) + overhead(30) = 1050
+  # preStop is 30s (vs 15s elsewhere) — flash has more persistent TCP connections.
+  # With keda.enabled=false terminationGracePeriodSeconds stays at 120s (set in template).
+  preStopSleepSeconds: 30
+  # keda.enabled=true only: PreStop sleep + flush to S3 before SIGTERM.
+  # Budget: preStopSleepSeconds(30) + flushCurlTimeoutSeconds(900) + status-poll-max(60)
+  #       + SIGTERM-buffer(60) + overhead(30) = 1080
   flushCurlTimeoutSeconds: 900
   flushAppTimeoutSeconds: 600
-  terminationGracePeriodSeconds: 1050
+  terminationGracePeriodSeconds: 1080
 
   # KEDA autoscaling for flash; requires KEDA in-cluster. Query documented in keda-flash.yaml.
   # The HPA owns spec.replicas once enabled — Argo must ignore /spec/replicas or every sync
@@ -84,9 +88,13 @@ flash:
   # via a CronJob (see cronjob-license-sync.yaml) — KEDA has no way to drive maxReplicaCount
   # from a metric, so an external periodic patch is the only way to move it.
   licenseSync:
-    # Also sizes the OCI Flexible LB's flex-max bandwidth annotation on the EnvoyProxy CR —
-    # only enable this on an OCI + Envoy Gateway deployment.
+    # Requires keda.enabled (renders nothing otherwise). Also sizes the OCI Flexible LB's
+    # flex-max bandwidth annotation on the EnvoyProxy CR — only enable this on an OCI + Envoy
+    # Gateway deployment. It patches chart-owned fields, so the Argo Application must ignore
+    # them or each sync reverts the patch (see README "Flash autoscaling (KEDA)").
     enabled: false
+    # Floor for the computed LB flex-max (Mbps); keep >= the chart's configured flex-max.
+    lbMinMbps: 30
     schedule: "*/10 * * * *"
     image:
       # Fully-qualified — this cluster rejects an unqualified "alpine/k8s" as ambiguous.
