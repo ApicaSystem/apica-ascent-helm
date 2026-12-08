@@ -107,20 +107,18 @@ the cluster and changes, in addition to rendering the `ScaledObject`:
   `terminationGracePeriodSeconds` raised to 1080s. Rolling restarts and node
   drains can take up to ~18 min per pod.
 
-`podManagementPolicy` is immutable, so on an existing release the StatefulSet
-must be recreated on the first sync with KEDA enabled (`Replace=true` alone is
-not enough; `kubectl replace` is still rejected for this field). With KEDA
-enabled the chart temporarily annotates the flash StatefulSet with
-`argocd.argoproj.io/sync-options: Force=true,Replace=true`, so Argo CD deletes
-and recreates it: all flash pods restart at once, PVCs are retained and
-re-bound. This happens on every sync while the annotation is present (intended
-for manual syncs only) and will be removed once rolled out.
-
-Alternatively, orphan-delete it before the sync to avoid the restart:
+`podManagementPolicy` is immutable, so toggling `flash.keda.enabled` on an
+existing release needs a one-time manual step before the sync. Orphan-delete the
+StatefulSet; the pods and PVCs keep running and are adopted by the recreated
+StatefulSet, so there is no ingest outage:
 
 ```sh
 kubectl -n <namespace> delete statefulset logiq-flash --cascade=orphan
 ```
+
+Argo CD's `Force=true,Replace=true` sync option also works but deletes the pods
+with the StatefulSet (all flash pods restart at once); `Replace=true` alone is
+rejected for this field.
 
 KEDA owns `spec.replicas` once enabled; the Argo Application must ignore
 `/spec/replicas` on the flash StatefulSet (`ignoreDifferences` with

@@ -8,13 +8,6 @@ metadata:
     chart: {{ template "logiq-flash.chart" . }}
     release: {{ .Release.Name }}
     heritage: {{ .Release.Service }}
-  {{- if .Values.flash.keda.enabled }}
-  # Temporary: podManagementPolicy is immutable, so the first sync with KEDA enabled must
-  # delete and recreate this StatefulSet (Replace alone is still rejected). Every sync while
-  # this is present recreates it and restarts all flash pods; remove once rolled out.
-  annotations:
-    argocd.argoproj.io/sync-options: Force=true,Replace=true
-  {{- end }}
 spec:
   serviceName: {{ template "logiq-flash.name" . }}-headless
   # Seeds the initial count only. Once flash.keda.enabled=true the HPA owns spec.replicas, so
