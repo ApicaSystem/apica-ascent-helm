@@ -769,7 +769,7 @@ perfectscale:
   enabled: false
 
 namespaceLabels:
-  enabled: true
+  enabled: false
   environment: ""
   customer: ""
   customerCostType: Internal
