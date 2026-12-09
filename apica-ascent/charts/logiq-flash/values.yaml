@@ -88,11 +88,9 @@ flash:
   # via a CronJob (see cronjob-license-sync.yaml) — KEDA has no way to drive maxReplicaCount
   # from a metric, so an external periodic patch is the only way to move it.
   licenseSync:
-    # Requires keda.enabled (renders nothing otherwise). Also sizes the OCI Flexible LB's
-    # flex-max bandwidth annotation on the EnvoyProxy CR — only enable this on an OCI + Envoy
-    # Gateway deployment. It patches chart-owned fields, so the Argo Application must ignore
-    # them or each sync reverts the patch (see README "Flash autoscaling (KEDA)").
-    enabled: false
+    # Runs whenever keda.enabled is true: sets maxReplicaCount from the license and sizes the
+    # OCI Flexible LB flex-max annotation on the EnvoyProxy CR. It patches chart-owned fields,
+    # so a sync reverts them until the next run (see README "Flash autoscaling (KEDA)").
     # Floor for the computed LB flex-max (Mbps); keep >= the chart's configured flex-max.
     lbMinMbps: 30
     schedule: "*/10 * * * *"

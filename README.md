@@ -124,10 +124,10 @@ KEDA owns `spec.replicas` once enabled; the Argo Application must ignore
 `/spec/replicas` on the flash StatefulSet (`ignoreDifferences` with
 `RespectIgnoreDifferences=true`).
 
-`flash.licenseSync.enabled` (requires KEDA) runs a CronJob that patches the
+With KEDA enabled, a CronJob (`flash.licenseSync`, every 10 min) also patches the
 ScaledObject's `maxReplicaCount` from the license and the EnvoyProxy's OCI LB
 flex-max annotation. Both are chart-owned, so ignore them too or every sync
-reverts the patch:
+reverts the patch until the next run:
 
 ```yaml
 spec:
