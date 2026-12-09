@@ -91,6 +91,8 @@ flash:
     # Runs whenever keda.enabled is true: sets maxReplicaCount from the license and sizes the
     # OCI Flexible LB flex-max annotation on the EnvoyProxy CR. It patches chart-owned fields,
     # so a sync reverts them until the next run (see README "Flash autoscaling (KEDA)").
+    # The LB step only works on OCI (EnvoyProxy with oci-load-balancer-shape: flexible); on any
+    # other cluster it logs that and skips.
     # Floor for the computed LB flex-max (Mbps); keep >= the chart's configured flex-max.
     lbMinMbps: 30
     schedule: "*/10 * * * *"

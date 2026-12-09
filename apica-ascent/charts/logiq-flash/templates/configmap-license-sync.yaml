@@ -72,6 +72,13 @@ data:
     if ! (
       set -euo pipefail
 
+      lb_shape=$(kubectl get envoyproxy "${ENVOY_PROXY_NAME}" -n "${NAMESPACE}" \
+        -o jsonpath="{.spec.provider.kubernetes.envoyService.annotations['service\.beta\.kubernetes\.io/oci-load-balancer-shape']}" 2>/dev/null || true)
+      if [[ "${lb_shape}" != "flexible" ]]; then
+        echo "[license-sync] LB bandwidth sync only works on OCI flexible load balancers; skipping (envoyproxy/${ENVOY_PROXY_NAME} has no OCI flexible shape)"
+        exit 0
+      fi
+
       # n = the ScaledObject's current maxReplicaCount, read fresh here rather than reusing the
       # entitlement-sync phase's value above — that phase runs in its own subshell (so its
       # variables aren't visible here anyway) and may have failed or skipped this tick. Reading
