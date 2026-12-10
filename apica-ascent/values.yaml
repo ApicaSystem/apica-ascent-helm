@@ -222,7 +222,8 @@ thanos:
   # particular loses write quorum when two of its replicas go down together.
   # Preferred, so it never blocks scheduling on small or single-node clusters.
   # The terms only see pods in the release namespace. The fault-domain key is
-  # global.faultDomainTopologyKey, repeated because these values are static.
+  # a copy of global.faultDomainTopologyKey (static values cannot read it):
+  # keep the four copies below in step with it.
   query:
     endpoints:
       sdConfig:
@@ -619,8 +620,11 @@ global:
   # domains when there is room. OCI OKE: oci.oraclecloud.com/fault-domain;
   # single-AD regions have one zone, so zone-based rules do nothing there.
   # The term is a no-op on nodes without the label. Set "" to omit it.
-  # CNPG and Thanos read static values: their copy of this key is set in the
-  # cnpg and thanos sections below.
+  # The CNPG and Thanos subcharts take static values and cannot read this key.
+  # It is repeated in these places, which do not follow a change here (also not
+  # ""): when changing or removing the key, update or delete those terms too.
+  # - cnpg.cluster.affinity.additionalPodAntiAffinity (the weight 100 term)
+  # - thanos.{query,storegateway,receive,ruler}.affinity (the second term of each)
   faultDomainTopologyKey: oci.oraclecloud.com/fault-domain
   job:
     ttlSecondsAfterFinished: 100
@@ -794,7 +798,8 @@ cnpg:
     #   pool has fewer nodes than cnpg.cluster.instances.
     # - preferred on the fault domain and the zone: instances go to different
     #   fault domains / zones whenever the pool has room there. Nodes without
-    #   the label make the term a no-op. Same key as global.faultDomainTopologyKey.
+    #   the label make the term a no-op. The fault-domain key is a copy of
+    #   global.faultDomainTopologyKey: keep it in step with that key.
     # To require different fault domains instead (OCI only: elsewhere the
     # label is missing and the rule would not separate anything), set
     # topologyKey: oci.oraclecloud.com/fault-domain; that also implies
