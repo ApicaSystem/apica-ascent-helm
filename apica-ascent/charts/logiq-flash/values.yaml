@@ -24,12 +24,18 @@ sync:
     enabled: true
     minAvailable: 1
 
-# Zone-only spread — hard podAntiAffinity (podPerNode) already covers hostname.
+# Zone-only spread — podAntiAffinity covers hostname: hard with podPerNode,
+# preferred (below) otherwise.
 flash:
   topologySpreadConstraints:
     enabled: true
     maxSkew: 1
-    whenUnsatisfiable: ScheduleAnyway   # zone only; hostname covered by hard anti-affinity
+    whenUnsatisfiable: ScheduleAnyway   # zone only; hostname covered by anti-affinity
+  # Preferred anti-affinity on hostname (when podPerNode is off) and on
+  # global.faultDomainTopologyKey. Never blocks scheduling.
+  podAntiAffinity:
+    enabled: true
+    weight: 100
   updateStrategy:
     type: RollingUpdate
     maxUnavailable: 1

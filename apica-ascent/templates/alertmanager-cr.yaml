@@ -8,6 +8,10 @@ metadata:
     release: prometheus
 spec:
   replicas: {{ .Values.prometheus.alertmanager.replicaCount }}
+  # The operator sets no anti-affinity: keep replicas (if scaled up) on
+  # different nodes and fault domains when there is room.
+  affinity:
+    {{- include "logiq.preferredPodAntiAffinity" (dict "root" . "labels" (dict "app.kubernetes.io/name" "alertmanager" "app.kubernetes.io/instance" (printf "%s-prometheus-alertmanager" .Release.Namespace))) | nindent 4 }}
   # Without fsGroup the pod runs as nobody and cannot write to its volume
   securityContext:
     fsGroup: 2000

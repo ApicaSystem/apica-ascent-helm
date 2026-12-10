@@ -90,6 +90,16 @@ spec:
                   matchLabels:
                     app: {{ template "logiq-flash.name" . }}-ml
                     release: {{ .Release.Name }}
+            {{- with .Values.global.faultDomainTopologyKey }}
+            # Different fault domain when there is room; no-op without the node label.
+            - weight: {{ $.Values.ml.podAntiAffinity.weight }}
+              podAffinityTerm:
+                topologyKey: {{ . }}
+                labelSelector:
+                  matchLabels:
+                    app: {{ template "logiq-flash.name" $ }}-ml
+                    release: {{ $.Release.Name }}
+            {{- end }}
         {{- end }}
 
       {{- if .Values.global.taints.enabled }}
