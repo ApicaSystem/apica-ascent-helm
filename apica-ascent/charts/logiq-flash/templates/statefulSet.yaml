@@ -64,7 +64,8 @@ spec:
       terminationGracePeriodSeconds: 120
       {{- end }}
 
-      # Zone-only spread — hard podAntiAffinity already covers the hostname dimension.
+      # Zone-only spread — the hostname dimension is covered by podAntiAffinity
+      # below (hard with podPerNode, preferred otherwise).
       {{- if .Values.flash.topologySpreadConstraints.enabled }}
       topologySpreadConstraints:
         - maxSkew: {{ .Values.flash.topologySpreadConstraints.maxSkew }}
@@ -88,8 +89,14 @@ spec:
                       - {{ .Values.global.nodeSelectors.ingest }}
         {{- end }}
 
+        {{- /* toString: values set as pipeline parameters arrive as strings */}}
+        {{- $podPerNode := eq (toString .Values.podPerNode) "true" }}
+        {{- $preferred := .Values.flash.podAntiAffinity.enabled }}
+        {{- $faultDomain := .Values.global.faultDomainTopologyKey }}
+        {{- $hasPreferred := and $preferred (or (not $podPerNode) $faultDomain) }}
+        {{- if or $podPerNode $hasPreferred }}
         podAntiAffinity:
-          {{- if .Values.podPerNode }}
+          {{- if $podPerNode }}
           # Hard rule: one logiq-flash pod per node. Pods go Pending if nodes < replicas.
           requiredDuringSchedulingIgnoredDuringExecution:
             - labelSelector:
@@ -100,7 +107,31 @@ spec:
                       - {{ template "logiq-flash.name" . }}
               topologyKey: kubernetes.io/hostname
           {{- end }}
-          # Preferred anti-affinity omitted on hostname — shadowed by the hard rule above.
+          {{- if $hasPreferred }}
+          # Preferred anti-affinity: adds scheduling pressure without ever blocking.
+          preferredDuringSchedulingIgnoredDuringExecution:
+            {{- if not $podPerNode }}
+            # Hostname term only without podPerNode; the hard rule above covers it otherwise.
+            - weight: {{ .Values.flash.podAntiAffinity.weight }}
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app: {{ template "logiq-flash.name" . }}
+                    release: {{ .Release.Name }}
+            {{- end }}
+            {{- with $faultDomain }}
+            # Different fault domain when there is room; no-op without the node label.
+            - weight: {{ $.Values.flash.podAntiAffinity.weight }}
+              podAffinityTerm:
+                topologyKey: {{ . }}
+                labelSelector:
+                  matchLabels:
+                    app: {{ template "logiq-flash.name" $ }}
+                    release: {{ $.Release.Name }}
+            {{- end }}
+          {{- end }}
+        {{- end }}
 
       {{- if .Values.global.taints.enabled }}
       tolerations:

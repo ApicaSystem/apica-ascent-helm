@@ -217,17 +217,93 @@ thanos:
     # the thanos-component-absent alerts fire without them.
     serviceMonitor:
       enabled: true
+  # Anti-affinity for the replicated components (query, storegateway, receive,
+  # ruler). The chart sets none, so replicas could share a node; receive in
+  # particular loses write quorum when two of its replicas go down together.
+  # Preferred, so it never blocks scheduling on small or single-node clusters.
+  # The terms only see pods in the release namespace. The fault-domain key is
+  # a copy of global.faultDomainTopologyKey (static values cannot read it):
+  # keep the four copies below in step with it.
   query:
     endpoints:
       sdConfig:
         config: |
           endpoints:
             - address: dnssrv+_grpc._tcp.prometheus-operated.{{ .Release.Namespace }}.svc.cluster.local
+    affinity:
+      podAntiAffinity:
+        preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: thanos
+                  app.kubernetes.io/component: query
+          - weight: 100
+            podAffinityTerm:
+              topologyKey: oci.oraclecloud.com/fault-domain
+              labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: thanos
+                  app.kubernetes.io/component: query
+  storegateway:
+    affinity:
+      podAntiAffinity:
+        preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: thanos
+                  app.kubernetes.io/component: storegateway
+          - weight: 100
+            podAffinityTerm:
+              topologyKey: oci.oraclecloud.com/fault-domain
+              labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: thanos
+                  app.kubernetes.io/component: storegateway
   receive:
     service:
       remoteWritePort: 19291
+    affinity:
+      podAntiAffinity:
+        preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: thanos
+                  app.kubernetes.io/component: receive
+          - weight: 100
+            podAffinityTerm:
+              topologyKey: oci.oraclecloud.com/fault-domain
+              labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: thanos
+                  app.kubernetes.io/component: receive
   ruler:
     enabled: true
+    affinity:
+      podAntiAffinity:
+        preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: thanos
+                  app.kubernetes.io/component: ruler
+          - weight: 100
+            podAffinityTerm:
+              topologyKey: oci.oraclecloud.com/fault-domain
+              labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: thanos
+                  app.kubernetes.io/component: ruler
     # The chart default (alertmanager.monitoring.svc) does not exist; send to
     # this environment's Alertmanager, like the Bitnami ruler did.
     alertmanagers:
@@ -538,6 +614,18 @@ global:
     db: db
     cache: cache
     ingest_sync: sync
+  # -- Node label for the failure domain below a zone. Pods of the chart's own
+  # workloads (flash, coffee, discovery, Envoy, Prometheus, Alertmanager) get a
+  # preferred anti-affinity term on it, so replicas go to different fault
+  # domains when there is room. OCI OKE: oci.oraclecloud.com/fault-domain;
+  # single-AD regions have one zone, so zone-based rules do nothing there.
+  # The term is a no-op on nodes without the label. Set "" to omit it.
+  # The CNPG and Thanos subcharts take static values and cannot read this key.
+  # It is repeated in these places, which do not follow a change here (also not
+  # ""): when changing or removing the key, update or delete those terms too.
+  # - cnpg.cluster.affinity.additionalPodAntiAffinity (the weight 100 term)
+  # - thanos.{query,storegateway,receive,ruler}.affinity (the second term of each)
+  faultDomainTopologyKey: oci.oraclecloud.com/fault-domain
   job:
     ttlSecondsAfterFinished: 100
   toolbox:
@@ -700,9 +788,44 @@ cnpg:
     # The upstream cluster chart does not read global.nodeSelectors, so the
     # database node pool is repeated here. Keep it in sync with
     # global.nodeSelectors.label / global.nodeSelectors.db.
+    #
+    # Instance placement. The upstream chart defaults topologyKey to
+    # topology.kubernetes.io/zone with a preferred rule; on single-zone
+    # clusters every node has the same zone, so that rule never separates the
+    # instances and both can land on one node.
+    # - required on kubernetes.io/hostname: two instances never share a node,
+    #   on every cloud and on-prem. A replica stays Pending if the db node
+    #   pool has fewer nodes than cnpg.cluster.instances.
+    # - preferred on the fault domain and the zone: instances go to different
+    #   fault domains / zones whenever the pool has room there. Nodes without
+    #   the label make the term a no-op. The fault-domain key is a copy of
+    #   global.faultDomainTopologyKey: keep it in step with that key.
+    # To require different fault domains instead (OCI only: elsewhere the
+    # label is missing and the rule would not separate anything), set
+    # topologyKey: oci.oraclecloud.com/fault-domain; that also implies
+    # different nodes.
     affinity:
       nodeSelector:
         apica-node-pool: common
+      podAntiAffinityType: required
+      topologyKey: kubernetes.io/hostname
+      # These terms only see pods in the cluster's own namespace, which holds
+      # one CNPG cluster per environment, so podRole alone selects its
+      # instances (the cluster name is not known in static values).
+      additionalPodAntiAffinity:
+        preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              topologyKey: oci.oraclecloud.com/fault-domain
+              labelSelector:
+                matchLabels:
+                  cnpg.io/podRole: instance
+          - weight: 50
+            podAffinityTerm:
+              topologyKey: topology.kubernetes.io/zone
+              labelSelector:
+                matchLabels:
+                  cnpg.io/podRole: instance
     resources:
       requests:
         cpu: 500m

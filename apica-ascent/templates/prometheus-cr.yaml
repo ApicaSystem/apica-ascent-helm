@@ -14,6 +14,10 @@ spec:
   # first start after the upgrade from the Bitnami chart (which ran with 30d)
   retention: {{ .Values.prometheus.prometheus.retention | default "30d" | quote }}
   replicas: {{ .Values.prometheus.prometheus.replicaCount }}
+  # The operator sets no anti-affinity: keep the replicas on different nodes
+  # and fault domains when there is room.
+  affinity:
+    {{- include "logiq.preferredPodAntiAffinity" (dict "root" . "labels" (dict "app.kubernetes.io/name" "prometheus" "app.kubernetes.io/instance" (printf "%s-prometheus-prometheus" .Release.Namespace))) | nindent 4 }}
   {{- if .Values.prometheus.prometheus.additionalArgs }}
   additionalArgs:
     {{- toYaml .Values.prometheus.prometheus.additionalArgs | nindent 4 }}

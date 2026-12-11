@@ -63,6 +63,15 @@ spec:
                 labelSelector:
                   matchLabels:
                     app: coffee-server
+            {{- with .Values.global.faultDomainTopologyKey }}
+            # Different fault domain when there is room; no-op without the node label.
+            - weight: {{ $.Values.coffee.podAntiAffinity.weight }}
+              podAffinityTerm:
+                topologyKey: {{ . }}
+                labelSelector:
+                  matchLabels:
+                    app: coffee-server
+            {{- end }}
         {{- end }}
 
       {{- if .Values.global.taints.enabled }}

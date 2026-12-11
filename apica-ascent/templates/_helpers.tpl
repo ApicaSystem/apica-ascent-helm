@@ -86,3 +86,29 @@ Usage: {{- if eq (include "logiq.traceIngestionEnabled" .) "true" }}
 {{- $trace := .Values.envoyGateway.traceIngestion | default dict -}}
 {{- eq (lower (toString (default false $trace.enabled))) "true" -}}
 {{- end -}}
+
+{{/*
+Preferred pod anti-affinity on hostname and on global.faultDomainTopologyKey,
+for replicated workloads whose pod spec the chart writes directly. Preferred:
+never blocks scheduling, also on small or single-node clusters.
+Usage: {{- include "logiq.preferredPodAntiAffinity" (dict "root" . "labels" $podLabels) | nindent 4 }}
+*/}}
+{{- define "logiq.preferredPodAntiAffinity" -}}
+podAntiAffinity:
+  preferredDuringSchedulingIgnoredDuringExecution:
+    - weight: 100
+      podAffinityTerm:
+        topologyKey: kubernetes.io/hostname
+        labelSelector:
+          matchLabels:
+            {{- toYaml .labels | nindent 12 }}
+    {{- with .root.Values.global.faultDomainTopologyKey }}
+    # Different fault domain when there is room; no-op without the node label.
+    - weight: 100
+      podAffinityTerm:
+        topologyKey: {{ . }}
+        labelSelector:
+          matchLabels:
+            {{- toYaml $.labels | nindent 12 }}
+    {{- end }}
+{{- end -}}
