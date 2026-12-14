@@ -1,4 +1,4 @@
-{{- if .Values.flash.keda.enabled }}
+{{- if eq (toString .Values.flash.keda.enabled) "true" }}
 {{- $flashCluster := printf "httproute/%s/%s-flash-http/rule/.*" .Release.Namespace .Release.Name }}
 {{- $window := .Values.flash.keda.rateWindow }}
 {{- $threshold := .Values.flash.keda.threshold }}

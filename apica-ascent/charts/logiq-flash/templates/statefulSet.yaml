@@ -16,7 +16,7 @@ spec:
   # Otherwise every sync reapplies this value, bypassing the HPA scaleDown policy and deleting
   # all surplus pods at once, each starting its own long S3 flush.
   replicas: {{ .Values.replicaCount }}
-  {{- if .Values.flash.keda.enabled }}
+  {{- if eq (toString .Values.flash.keda.enabled) "true" }}
   # podManagementPolicy is immutable: enabling KEDA on an existing release requires
   # `kubectl delete statefulset <name> --cascade=orphan` before the sync (see README).
   podManagementPolicy: Parallel
@@ -54,7 +54,7 @@ spec:
         release: {{ .Release.Name }}
     spec:
       serviceAccountName: logiq-flash
-      {{- if .Values.flash.keda.enabled }}
+      {{- if eq (toString .Values.flash.keda.enabled) "true" }}
       # Budget: preStopSleepSeconds + flushCurlTimeoutSeconds + 60s status-poll + 60s SIGTERM-flush
       # + 30s overhead. Set via values.flash.terminationGracePeriodSeconds.
       terminationGracePeriodSeconds: {{ .Values.flash.terminationGracePeriodSeconds }}
@@ -220,7 +220,7 @@ spec:
           args:
             - -c
             - /flash/bin/flash -config /flash/config/config.yaml -install_root /flash -runtime_folder /flash/db -discovery_domain $(DISCOVERY_DOMAIN) -discovery_url $(DISCOVERY_URL) -discovery_id flash1 -pg_max_idle_conns 3 -pg_max_open_Conns 5 -postgres_timeout 20s -workers {{ include "logiq-flash.flashWorkers" . }} -connection_channel_size 10 --pg_conn_max_lifetime 5m {{ .Values.global.environment.extraflag }} {{- if eq (toString .Values.logflow_only.enabled) "true" }} {{ .Values.logflow_only.args }} {{- else }} {{ .Values.global.environment.rate_limit_flags }} {{- end }} {{- if .Values.kafka_client.enabled }} {{ .Values.kafka_client.kafka_args }} {{- end }}
-          {{- if .Values.flash.keda.enabled }}
+          {{- if eq (toString .Values.flash.keda.enabled) "true" }}
           # PreStop: blocking flush to S3 before kubelet sends SIGTERM, so a KEDA scale-down
           # (whenScaled: Delete) doesn't lose unflushed local state with the PVC.
           # 0. Sleep first to cover the LB-drain gap, same as the non-KEDA hook.

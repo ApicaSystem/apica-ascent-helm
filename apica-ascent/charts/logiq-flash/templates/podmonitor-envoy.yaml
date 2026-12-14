@@ -1,4 +1,4 @@
-{{- if or .Values.flash.keda.enabled .Values.metrics.envoyPodMonitor.enabled }}
+{{- if or (eq (toString .Values.flash.keda.enabled) "true") .Values.metrics.envoyPodMonitor.enabled }}
 apiVersion: monitoring.coreos.com/v1
 kind: PodMonitor
 metadata:
