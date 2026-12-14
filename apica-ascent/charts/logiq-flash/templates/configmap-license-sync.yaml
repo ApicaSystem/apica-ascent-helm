@@ -1,4 +1,4 @@
-{{- if .Values.flash.keda.enabled }}
+{{- if eq (toString .Values.flash.keda.enabled) "true" }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
