@@ -165,6 +165,8 @@ spec:
               value: queries,scheduled_queries,celery
             - name: LOG_LEVEL
               value: ERROR
+            - name: CELERY_REDBEAT_ENABLED
+              value: {{ .Values.coffee_worker.redbeat.enabled | quote }}
             {{- if .Values.global.environment.parent_host }}
             - name: PARENT_HOST
               value: {{ .Values.global.environment.parent_host }}

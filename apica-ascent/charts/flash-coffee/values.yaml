@@ -57,6 +57,9 @@ coffee_worker:
   pdb:
     enabled: true
     maxUnavailable: 1
+  # Redis lock so only one pod runs beat; needs a coffee image with RedBeat (OPL-16612)
+  redbeat:
+    enabled: true
 
 service:
   type: ClusterIP
