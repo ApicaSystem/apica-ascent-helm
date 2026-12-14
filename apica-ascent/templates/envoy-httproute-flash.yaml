@@ -111,6 +111,18 @@ spec:
         port: 9999
         weight: 1
 
+  # Syslog parser: needs the ingest pod's local RELP listener; without this it falls to the /v1 catch-all on flash-ml.
+  - matches:
+    - path:
+        type: PathPrefix
+        value: /v1/syslogparser
+    backendRefs:
+      - group: ''
+        kind: Service
+        name: logiq-flash
+        port: 9999
+        weight: 1
+
   # Jaeger-compatible trace ingestion.
   # Hits logiq-flash:14268, so it rides the same single flag as the TCP ports.
   {{- if eq (include "logiq.traceIngestionEnabled" .) "true" }}
