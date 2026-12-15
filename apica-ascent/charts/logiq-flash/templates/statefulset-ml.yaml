@@ -407,7 +407,7 @@ spec:
 
         - name: {{ .Chart.Name }}-tracing
           image: "{{ .Values.global.imageRegistry | default "docker.io" }}/{{ .Values.sidecarTracingMl.image }}:{{ .Values.sidecarTracingMl.tag }}"
-          imagePullPolicy: {{ .Values.sidecarTracingMl.pullPolicy }}
+          imagePullPolicy: {{ .Values.sidecarTracingMl.imagePullPolicy }}
           command:
             - /bin/sh
             - -c

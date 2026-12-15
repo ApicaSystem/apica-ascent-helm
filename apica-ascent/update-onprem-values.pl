@@ -64,23 +64,34 @@ foreach my $size (@tshirts) {
     $clone->{global}{environment}{admin_password}        = '##ADMIN_ACCOUNT_PASSWORD##';
     $clone->{global}{environment}{admin_org}             = '##ADMIN_ORGANIZATION##';
     $clone->{global}{environment}{admin_email}           = '##ADMIN_EMAIL##';
-    $clone->{postgres}{postgresqlPostgresPassword}       = '##YOUR_POSTGRES_ROOT_PASSWORD##';
-    $clone->{postgres}{postgresqlPassword}               = '##YOUR_POSTGRES_PASSWORD##';
+    $clone->{cnpg}{superuserSecret}{password}            = '##YOUR_POSTGRES_PASSWORD##';
 
     # Kafka client always disabled
     $clone->{'logiq-flash'}{kafka_client}{enabled} = $JSON::PP::false;
+
+    # Enable Prometheus CRDs
+    $clone->{'kube-prometheus-stack'}{crds}{enabled} = $JSON::PP::true;
 
     # Remove flash-discovery image/persistence, let vendored chart take care of it
     delete $clone->{'flash-discovery'}{image};
     delete $clone->{'flash-discovery'}{persistence};
 
+    # KEDA's ingest trigger depends on this team's Prometheus/Envoy setup — not assumed on-prem
+    $clone->{'logiq-flash'}{flash}{keda}{enabled} = $JSON::PP::false;
+
+    # licenseSync depends on this team's own license API and S3-hosted binary — not applicable
+    # to a customer's on-prem deployment
+    $clone->{'logiq-flash'}{flash}{licenseSync}{enabled} = $JSON::PP::false;
+
     # Set secret names because we don't use Vault
     $clone->{'logiq-flash'}{secrets_name} = 'my-ascent-ingest';
     $clone->{gateway}{tls}{secretName} = 'my-ascent-ingress';
 
-    # Turn off cnpg by default
-    $clone->{cnpg}{enabled} = $JSON::PP::false;
+    # Turn off cnpg backups by default
     $clone->{cnpg}{backups}{enabled} = $JSON::PP::false;
+
+    # Remove cnpg node affinity
+    $clone->{cnpg}{cluster}{affinity} = undef;
 
     # Envoy proxy annotations not needed
     delete $clone->{envoyGateway}{envoyProxy}{provider}{service}{annotations};
@@ -91,7 +102,6 @@ foreach my $size (@tshirts) {
 
     # Reduce memory limits for single-node
     if ($size eq 'single') {
-        $clone->{postgres}{resources}{limits}{memory}               = '8000Mi';
         $clone->{prometheus}{prometheus}{resources}{limits}{memory} = '2000Mi';
         $clone->{redis}{master}{resources}{limits}{memory}          = '2000Mi';
     }
