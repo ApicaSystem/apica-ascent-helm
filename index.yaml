@@ -6,7 +6,7 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v4.0.2
-    created: "2026-11-30T07:49:11.205734-05:00"
+    created: "2026-12-15T07:42:08.092604-05:00"
     dependencies:
     - alias: cnpg
       condition: cnpg.enabled
@@ -43,7 +43,7 @@ entries:
       repository: oci://ghcr.io/thanos-community/helm-charts
       version: 0.46.0
     description: Apica Ascent - Cloud-native observability platform
-    digest: d91cf275561cb41f5f94c6ea880da21482e2752aeaa988930ba22458d1dc546f
+    digest: f268a97ca528128f9b23c31b1f02e59aacaf85d61745fccb1ae734f6fb86f071
     home: https://apica.io
     icon: https://www.apica.io/wp-content/uploads/2023/01/apica-logo-white-2022.png
     keywords:
@@ -80,7 +80,7 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v3.0.7
-    created: "2026-11-30T07:49:11.149321-05:00"
+    created: "2026-12-15T07:42:08.034654-05:00"
     dependencies:
     - alias: cnpg
       condition: cnpg.enabled
@@ -169,7 +169,7 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v2.16.6
-    created: "2026-11-30T07:49:11.127141-05:00"
+    created: "2026-12-15T07:42:08.012834-05:00"
     dependencies:
     - alias: cnpg
       condition: cnpg.enabled
@@ -253,4 +253,4 @@ entries:
     urls:
     - apica-ascent-3.1.6.tgz
     version: 3.1.6
-generated: "2026-11-30T07:49:11.103531-05:00"
+generated: "2026-12-15T07:42:07.989099-05:00"
