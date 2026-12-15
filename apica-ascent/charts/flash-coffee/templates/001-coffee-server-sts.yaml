@@ -162,6 +162,10 @@ spec:
               value: d84c0edd-ab5e-4664-b0ee-2cd15a9ae5f0
             - name: LOG_LEVEL
               value: ERROR
+            {{- with .Values.coffee.samlMetadataAllowedDomains }}
+            - name: SAML_METADATA_ALLOWED_DOMAINS
+              value: {{ . | quote }}
+            {{- end }}
             {{- if .Values.global.environment.parent_host }}
             - name: PARENT_HOST
               value: {{ .Values.global.environment.parent_host }}
