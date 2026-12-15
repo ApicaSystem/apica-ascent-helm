@@ -7,6 +7,10 @@ metadata:
   labels:
     release: prometheus
 spec:
+  {{- with .Values.prometheus.prometheus.image }}
+  image: "{{ $.Values.global.imageRegistry | default .registry }}/{{ .repository }}:{{ .tag }}"
+  version: {{ .tag | quote }}
+  {{- end }}
   serviceAccountName: {{ .Release.Namespace }}-prometheus
   scrapeInterval: {{ .Values.prometheus.prometheus.scrapeInterval | default "30s" }}
   evaluationInterval: {{ .Values.prometheus.prometheus.evaluationInterval | default "30s" }}
@@ -44,6 +48,10 @@ spec:
     runAsUser: 1000
   {{- if .Values.prometheus.prometheus.thanos.create }}
   thanos:
+    {{- with .Values.prometheus.prometheus.thanos.image }}
+    image: "{{ $.Values.global.imageRegistry | default .registry }}/{{ .repository }}:{{ .tag }}"
+    version: {{ .tag | quote }}
+    {{- end }}
     objectStorageConfig:
       key: {{ .Values.prometheus.prometheus.thanos.objectStorageConfig.secretKey }}
       name: {{ .Values.prometheus.prometheus.thanos.objectStorageConfig.secretName }}

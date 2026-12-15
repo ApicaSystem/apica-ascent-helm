@@ -7,6 +7,10 @@ metadata:
   labels:
     release: prometheus
 spec:
+  {{- with .Values.prometheus.alertmanager.image }}
+  image: "{{ $.Values.global.imageRegistry | default .registry }}/{{ .repository }}:{{ .tag }}"
+  version: {{ .tag | quote }}
+  {{- end }}
   replicas: {{ .Values.prometheus.alertmanager.replicaCount }}
   # Without fsGroup the pod runs as nobody and cannot write to its volume
   securityContext:
