@@ -18,6 +18,10 @@ spec:
       maxUnavailable: {{ .Values.coffee.updateStrategy.maxUnavailable }}
   template:
     metadata:
+      {{- if .Values.global.sharedSecretName }}
+      annotations:
+        checksum/shared-secret: {{ include "logiq.sharedSecretChecksum" . }}
+      {{- end }}
       labels:
         app: coffee-server
     spec:
