@@ -33,6 +33,17 @@ spec:
                                 app.kubernetes.io/name: envoy
                                 app.kubernetes.io/component: proxy
                                 gateway.envoyproxy.io/owning-gateway-name: {{ .Release.Name }}-gateway
+                        {{- with .Values.global.faultDomainTopologyKey }}
+                        # Different fault domain when there is room; no-op without the node label.
+                        - weight: 100
+                          podAffinityTerm:
+                            topologyKey: {{ . }}
+                            labelSelector:
+                              matchLabels:
+                                app.kubernetes.io/name: envoy
+                                app.kubernetes.io/component: proxy
+                                gateway.envoyproxy.io/owning-gateway-name: {{ $.Release.Name }}-gateway
+                        {{- end }}
 
       envoyService:
         type: {{ .Values.envoyGateway.envoyProxy.provider.service.type | default "LoadBalancer" }}

@@ -90,8 +90,9 @@ foreach my $size (@tshirts) {
     # Turn off cnpg backups by default
     $clone->{cnpg}{backups}{enabled} = $JSON::PP::false;
 
-    # Remove cnpg node affinity
-    $clone->{cnpg}{cluster}{affinity} = undef;
+    # Remove the cnpg node selector (null deletes the chart default), keep
+    # the pod anti-affinity
+    $clone->{cnpg}{cluster}{affinity}{nodeSelector} = undef;
 
     # Envoy proxy annotations not needed
     delete $clone->{envoyGateway}{envoyProxy}{provider}{service}{annotations};
@@ -104,6 +105,9 @@ foreach my $size (@tshirts) {
     if ($size eq 'single') {
         $clone->{prometheus}{prometheus}{resources}{limits}{memory} = '2000Mi';
         $clone->{redis}{master}{resources}{limits}{memory}          = '2000Mi';
+        # One node: a required hostname anti-affinity would leave the second
+        # CNPG instance Pending if cnpg is enabled
+        $clone->{cnpg}{cluster}{affinity}{podAntiAffinityType}      = 'preferred';
     }
 
     $clone->{'logiq-flash'}{replicaCount}     = ($size eq 'single') ? 1 : $flash_replicas;
