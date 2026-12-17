@@ -29,7 +29,7 @@ logiq-flash:
         cpu: 10m
         memory: 100Mi
       limits:
-        memory: 4000Mi
+        memory: 6000Mi
     sidecarTracing:
       requests:
         cpu: 10m
@@ -42,7 +42,7 @@ logiq-flash:
         cpu: 100m
         memory: 900Mi
       limits:
-        memory: 1500Mi  
+        memory: 3000Mi
 
     sidecarMlTracing:
       requests:
