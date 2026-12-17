@@ -75,6 +75,16 @@ tls.key: {{ $cert.Key | b64enc }}
 {{- end -}}
 
 {{/*
+Checksum of the values logiq-shared-secret is built from, so pods roll when
+they change. Hashes the inputs, not the rendered Secret: under Argo CD lookup
+returns nothing, and generated certs/keys would change the hash on every sync.
+*/}}
+{{- define "logiq.sharedSecretChecksum" -}}
+{{- $env := .Values.global.environment -}}
+{{- list $env.internal_cert_crt $env.internal_cert_key $env.AWS_ACCESS_KEY_ID $env.AWS_SECRET_ACCESS_KEY $env.s3_access $env.s3_secret $env.s3_bucket (default dict $env.s3_credentials_secret).name | toJson | sha256sum -}}
+{{- end -}}
+
+{{/*
 Whether unauthenticated trace/RELP ingestion (14250/14268/20514) is exposed
 through the Envoy Gateway. Normalizes .Values.envoyGateway.traceIngestion.enabled
 (bool or string, unset defaults to false) to the literal string "true"/"false".

@@ -293,6 +293,32 @@ documentation purposes only.
 A ready-to-use example for the test environment is in `values-test.yaml` as a
 commented block above the active `recovery:` section.
 
+## Upgrading releases created before shared secrets became regular resources
+
+`logiq-shared-secret`, the Thanos object-storage secret and the Vault objects
+(`vault-ca`, `vault-connection`, `vso-<ns>`, `vso-<ns>-tokenreview`, `vso-auth`,
+`ascent-kafka-cert`) used to be Helm hooks. Argo CD runs hooks as PreSync on
+every sync and deletes them first, so pods lost their secrets mid-sync. They are
+now regular release resources.
+
+Helm will not adopt objects a hook created. Before the first `helm upgrade` on
+such a release, run once per namespace:
+
+```bash
+NS=<namespace>; RELEASE=<release>
+for r in secret/logiq-shared-secret secret/<thanos-secret-name> secret/vault-ca \
+         vaultconnection/vault-connection serviceaccount/vso-$NS vaultauth/vso-auth \
+         vaultpkisecret/ascent-kafka-cert clusterrolebinding/vso-$NS-tokenreview; do
+  kubectl -n "$NS" annotate "$r" --overwrite \
+    meta.helm.sh/release-name="$RELEASE" meta.helm.sh/release-namespace="$NS" \
+    helm.sh/hook- helm.sh/hook-delete-policy-
+  kubectl -n "$NS" label "$r" --overwrite app.kubernetes.io/managed-by=Helm
+done
+```
+
+Argo CD needs only the `helm.sh/hook-` and `helm.sh/hook-delete-policy-`
+removals.
+
 ## Test environment
 
 `values-test.yaml` targets Oracle OKE, namespace `cnpg-test`. It has CNPG

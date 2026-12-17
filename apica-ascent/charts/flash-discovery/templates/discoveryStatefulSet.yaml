@@ -34,6 +34,10 @@ spec:
         storageClassName: {{ .Values.global.persistence.storageClass }}
   template:
     metadata:
+      {{- if .Values.global.sharedSecretName }}
+      annotations:
+        checksum/shared-secret: {{ include "logiq.sharedSecretChecksum" . }}
+      {{- end }}
       labels:
         app: {{ template "flash-discovery.name" . }}
         release: {{ .Release.Name }}

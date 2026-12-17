@@ -36,6 +36,9 @@ spec:
     metadata:
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/configMap.yaml") . | sha256sum }}
+        {{- if .Values.global.sharedSecretName }}
+        checksum/shared-secret: {{ include "logiq.sharedSecretChecksum" . }}
+        {{- end }}
       labels:
         app: {{ template "logiq-flash.name" . }}-ml
         release: {{ .Release.Name }}
