@@ -1,5 +1,14 @@
-# Standalone (not a caller): this repo is public and can't use the org's
-# internal reusable workflow. Keep in sync with shared-workflows @v1.
+# Standalone (not a caller): this repo is public and keeps its own copy of the
+# org-wide Claude PR review instead of calling ApicaSystem/shared-workflows.
+# Keep in sync with that repo's reusable workflow at @v1.
+#
+# Auth: the Claude Platform (direct Anthropic API) is primary, via org secret
+# CLAUDE_PLATFORM_API_KEY. The LiteLLM gateway is the fallback: org secret
+# LITELLM_API_KEY + org vars LITELLM_BASE_URL and LITELLM_MODEL. Each run probes
+# the platform first (a 1-token /v1/messages call, which also catches credit
+# exhaustion) and uses the gateway only if the platform cannot serve a request.
+# Model: claude-sonnet-4-6 on the platform, LITELLM_MODEL (default
+# vertex_ai/claude-sonnet-4-6) on the gateway.
 
 name: Claude PR Review
 
@@ -20,6 +29,8 @@ on:
 
 jobs:
   claude-review:
+    # Skip drafts, and skip fork PRs: secrets are not available to
+    # fork-originated runs, so the job would fail.
     if: >-
       github.event_name == 'pull_request' &&
       github.event.pull_request.draft == false &&
@@ -42,12 +53,39 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Run Claude Code Review
-        uses: anthropics/claude-code-action@fad22eb3fa582b7357fc0ea48af6645851b884fd # v1
+      # Pick the provider: Claude Platform if a 1-token /v1/messages probe
+      # succeeds, else the LiteLLM gateway. GET /v1/models would pass even on a
+      # $0-credit account, so only a real call detects credit exhaustion.
+      - name: Probe Claude Platform
+        id: probe
         env:
-          ANTHROPIC_BASE_URL: ${{ vars.ANTHROPIC_BASE_URL || vars.LITELLM_BASE_URL }}
+          KEY: ${{ secrets.CLAUDE_PLATFORM_API_KEY }}
+        run: |
+          ok=false
+          if [ -n "$KEY" ]; then
+            code=$(curl -sS -m 20 -o /dev/null -w '%{http_code}' \
+              -X POST https://api.anthropic.com/v1/messages \
+              -H "x-api-key: $KEY" -H "anthropic-version: 2023-06-01" \
+              -H "content-type: application/json" \
+              -d '{"model":"claude-sonnet-4-6","max_tokens":1,"messages":[{"role":"user","content":"ping"}]}') || code=000
+            echo "Claude Platform probe HTTP status: $code"
+            [ "$code" = "200" ] && ok=true
+          fi
+          echo "primary_ok=$ok" >> "$GITHUB_OUTPUT"
+          echo "Claude Platform usable: $ok"
+
+      - name: Run Claude Code Review
+        id: review
+        uses: anthropics/claude-code-action@fad22eb3fa582b7357fc0ea48af6645851b884fd # v1
+        # The action exits 0 even when the model call errors (is_error) or the
+        # turn budget is spent, leaving only a stub comment. Let the job carry
+        # on to the verify step below, which turns that into a real failure.
+        continue-on-error: true
+        env:
+          ANTHROPIC_BASE_URL: ${{ steps.probe.outputs.primary_ok == 'true' && 'https://api.anthropic.com' || vars.LITELLM_BASE_URL }}
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_AUTH_TOKEN || secrets.LITELLM_API_KEY }}
+          # Platform key when the probe found it reachable, else the gateway key.
+          anthropic_api_key: ${{ steps.probe.outputs.primary_ok == 'true' && secrets.CLAUDE_PLATFORM_API_KEY || secrets.LITELLM_API_KEY }}
           track_progress: true
           classify_inline_comments: true
           prompt: |
@@ -93,10 +131,43 @@ jobs:
             stylistic, leave comments without requesting changes. Do not
             approve the pull request.
           claude_args: >-
-            --model vertex_ai/claude-sonnet-4-6
+            --model ${{ steps.probe.outputs.primary_ok == 'true' && 'claude-sonnet-4-6' || (vars.LITELLM_MODEL || 'vertex_ai/claude-sonnet-4-6') }}
             --max-turns 50
             --allowedTools "Read,Grep,Glob,mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr review:*)"
 
+      # claude-code-action reports success even when the model errored
+      # immediately (is_error, nothing billed) and posted only its stub
+      # comment. Read the execution log and fail the job on is_error, a
+      # missing result, or a non-success action outcome, so the notifier
+      # below runs instead of leaving a misleading green check.
+      - name: Verify the review completed
+        if: always()
+        env:
+          ACTION_OUTCOME: ${{ steps.review.outcome }}
+          EXEC_FILE: ${{ steps.review.outputs.execution_file }}
+        run: |
+          if [ "$ACTION_OUTCOME" != "success" ]; then
+            echo "claude-code-action outcome was '$ACTION_OUTCOME'."
+            exit 1
+          fi
+          file="${EXEC_FILE:-$RUNNER_TEMP/claude-execution-output.json}"
+          if [ ! -f "$file" ]; then
+            echo "No execution output found at '$file'."
+            exit 1
+          fi
+          # Not `// "missing"`: jq's // treats false as absent too, so a clean
+          # is_error=false would wrongly read as a failure. Raw: false = clean.
+          is_error=$(jq -rs '[.. | objects | select(.type=="result")] | last | .is_error' "$file" 2>/dev/null || echo parse_error)
+          if [ "$is_error" != "false" ]; then
+            echo "Review did not complete cleanly (result is_error=$is_error)."
+            echo "Result object (is_error=true with zero cost means an auth/credit rejection):"
+            jq -rs '[.. | objects | select(.type=="result")] | last' "$file" 2>/dev/null || true
+            exit 1
+          fi
+          echo "Review completed cleanly."
+
+      # A dead run (turn budget, transient error, or the is_error caught above)
+      # may have posted incremental inline comments — surface the failure on the PR.
       - name: Notify on incomplete review
         if: failure()
         env:
@@ -104,14 +175,16 @@ jobs:
         run: |
           gh pr comment "${{ github.event.pull_request.number }}" \
             --repo "${{ github.repository }}" \
-            --body "The automatic Claude review did not complete (turn budget exhausted or a transient error — see the run log). Inline comments already posted above still stand. Mention @claude to continue or re-run the review."
+            --body "The automatic Claude review did not complete (turn budget exhausted or a transient error; see the run log). Inline comments already posted above still stand. Mention @claude to continue or re-run the review."
 
   claude-mention:
+    # Ignore bot-authored events to prevent self-trigger loops from Claude's
+    # own comments; only react to "@claude" mentions on pull requests.
     if: |
       github.event.sender.type != 'Bot' && (
-        (github.event_name == 'issue_comment' && github.event.issue.pull_request && contains(github.event.comment.body, '@claude')) ||
-        (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@claude')) ||
-        (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@claude'))
+        (github.event_name == 'issue_comment' && github.event.issue.pull_request && contains(github.event.comment.body, '@claude') && !contains(github.event.comment.body, '@claude dismiss')) ||
+        (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@claude') && !contains(github.event.comment.body, '@claude dismiss')) ||
+        (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@claude') && !contains(github.event.review.body, '@claude dismiss'))
       )
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -125,19 +198,192 @@ jobs:
       checks: read
       actions: read
     steps:
-      - name: Checkout repository
+      # Mention and review events carry no PR ref, so a default checkout lands
+      # on the default branch and is missing any file the PR adds; claude-code-
+      # action then fails computing per-file SHAs (git hash-object) and aborts
+      # before the model runs. We want the PR's files, but these triggers run
+      # in a privileged context with secrets, so checking out an untrusted fork
+      # head here is the classic exfiltration risk (CodeQL actions/untrusted-
+      # checkout). Resolve the head and only check it out when the PR is from
+      # this same repo, where the author already has write access; fork PRs keep
+      # the default-branch checkout.
+      - name: Resolve PR head
+        id: prhead
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.issue.number || github.event.pull_request.number }}
+        run: |
+          data=$(gh api "repos/$REPO/pulls/$PR")
+          head_repo=$(printf '%s' "$data" | jq -r '.head.repo.full_name // ""')
+          head_sha=$(printf '%s' "$data" | jq -r '.head.sha')
+          if [ "$head_repo" = "$REPO" ]; then
+            echo "Same-repo PR; checking out its head $head_sha."
+            echo "ref=$head_sha" >> "$GITHUB_OUTPUT"
+          else
+            echo "Fork PR ($head_repo); keeping the default-branch checkout so untrusted code is not run with secrets in scope."
+            echo "ref=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
+          # Same-repo PR: the resolved head SHA (trusted; author has write
+          # access). Fork PR: empty, so checkout falls back to the default
+          # branch and no untrusted code reaches this privileged job.
+          ref: ${{ steps.prhead.outputs.ref }}
           fetch-depth: 1
 
-      - name: Run Claude
-        uses: anthropics/claude-code-action@fad22eb3fa582b7357fc0ea48af6645851b884fd # v1
+      # Same primary/fallback probe as claude-review.
+      - name: Probe Claude Platform
+        id: probe
         env:
-          ANTHROPIC_BASE_URL: ${{ vars.ANTHROPIC_BASE_URL || vars.LITELLM_BASE_URL }}
+          KEY: ${{ secrets.CLAUDE_PLATFORM_API_KEY }}
+        run: |
+          ok=false
+          if [ -n "$KEY" ]; then
+            code=$(curl -sS -m 20 -o /dev/null -w '%{http_code}' \
+              -X POST https://api.anthropic.com/v1/messages \
+              -H "x-api-key: $KEY" -H "anthropic-version: 2023-06-01" \
+              -H "content-type: application/json" \
+              -d '{"model":"claude-sonnet-4-6","max_tokens":1,"messages":[{"role":"user","content":"ping"}]}') || code=000
+            echo "Claude Platform probe HTTP status: $code"
+            [ "$code" = "200" ] && ok=true
+          fi
+          echo "primary_ok=$ok" >> "$GITHUB_OUTPUT"
+          echo "Claude Platform usable: $ok"
+
+      - name: Run Claude
+        id: mention
+        uses: anthropics/claude-code-action@fad22eb3fa582b7357fc0ea48af6645851b884fd # v1
+        # As in claude-review: the action exits 0 even on an immediate model
+        # error, so carry on to the verify step rather than silently passing.
+        continue-on-error: true
+        env:
+          ANTHROPIC_BASE_URL: ${{ steps.probe.outputs.primary_ok == 'true' && 'https://api.anthropic.com' || vars.LITELLM_BASE_URL }}
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_AUTH_TOKEN || secrets.LITELLM_API_KEY }}
+          anthropic_api_key: ${{ steps.probe.outputs.primary_ok == 'true' && secrets.CLAUDE_PLATFORM_API_KEY || secrets.LITELLM_API_KEY }}
+          # No fixed prompt: Claude answers the comment or re-reviews. On a
+          # review request it re-posts a changes-requested if blockers remain;
+          # if none remain, the step below clears the stale verdict. Untrusted
+          # comment body, so tools stay read + comment + PR-review, never
+          # contents:write — this job cannot modify the repository.
           claude_args: >-
-            --model vertex_ai/claude-sonnet-4-6
+            --model ${{ steps.probe.outputs.primary_ok == 'true' && 'claude-sonnet-4-6' || (vars.LITELLM_MODEL || 'vertex_ai/claude-sonnet-4-6') }}
             --max-turns 50
-            --append-system-prompt "When reviewing or answering questions about code in this pull request, first read .github/resources/CLAUDE.md if it exists and follow its documented conventions, focus areas, and known-intentional settings to avoid false positives."
-            --allowedTools "Read,Grep,Glob,LS,mcp__github_comment__update_claude_comment,mcp__github_inline_comment__create_inline_comment,Bash(gh pr view:*),Bash(gh pr diff:*)"
+            --append-system-prompt "When reviewing or answering questions about code in this pull request, first read .github/resources/CLAUDE.md if it exists and follow its documented conventions, focus areas, and known-intentional settings to avoid false positives. If you are re-reviewing after the author addressed earlier feedback, re-check the previously-blocking issues and any newly changed code: if one or more blockers still stand, restate only those and submit gh pr review --request-changes; if nothing blocking remains, do not submit a changes-requested review (never approve) and the stale verdict is cleared automatically."
+            --allowedTools "Read,Grep,Glob,LS,mcp__github_comment__update_claude_comment,mcp__github_inline_comment__create_inline_comment,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr review:*)"
+
+      # Same guard as claude-review: fail on an is_error/empty result so a
+      # broken run is visible and, crucially, so the stale-verdict clearing
+      # below is skipped (its default success() gate) rather than wrongly
+      # treating earlier blockers as resolved after a review that never ran.
+      - name: Verify the mention run completed
+        if: always()
+        env:
+          ACTION_OUTCOME: ${{ steps.mention.outcome }}
+          EXEC_FILE: ${{ steps.mention.outputs.execution_file }}
+        run: |
+          if [ "$ACTION_OUTCOME" != "success" ]; then
+            echo "claude-code-action outcome was '$ACTION_OUTCOME'."
+            exit 1
+          fi
+          file="${EXEC_FILE:-$RUNNER_TEMP/claude-execution-output.json}"
+          if [ ! -f "$file" ]; then
+            echo "No execution output found at '$file'."
+            exit 1
+          fi
+          # Not `// "missing"`: jq's // treats false as absent too, so a clean
+          # is_error=false would wrongly read as a failure. Raw: false = clean.
+          is_error=$(jq -rs '[.. | objects | select(.type=="result")] | last | .is_error' "$file" 2>/dev/null || echo parse_error)
+          if [ "$is_error" != "false" ]; then
+            echo "Mention run did not complete cleanly (result is_error=$is_error)."
+            echo "Result object (is_error=true with zero cost means an auth/credit rejection):"
+            jq -rs '[.. | objects | select(.type=="result")] | last' "$file" 2>/dev/null || true
+            exit 1
+          fi
+          echo "Mention run completed cleanly."
+
+      # After a re-review: if Claude did not re-post a changes-requested this
+      # run, its earlier blockers are treated as resolved and its own stale
+      # changes-requested review is dismissed. Gated to review-intent comments
+      # so a plain question never clears a block; skipped if the review failed.
+      - name: Clear stale verdict when a re-review finds no blockers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.issue.number || github.event.pull_request.number }}
+          SINCE: ${{ github.event.comment.created_at || github.event.review.submitted_at }}
+          BODY: ${{ github.event.comment.body }}
+          RBODY: ${{ github.event.review.body }}
+        run: |
+          # Only auto-clear when the mention actually asked for a review.
+          if ! printf '%s' "${BODY:-$RBODY}" | grep -qi 'review'; then
+            echo "Not a re-review request; leaving review state unchanged."
+            exit 0
+          fi
+          reviews=$(gh api "repos/$REPO/pulls/$PR/reviews")
+          # Did Claude re-block this run (a changes-requested newer than the trigger)?
+          reblocked=$(printf '%s' "$reviews" | jq --arg t "$SINCE" \
+            '[.[] | select(.user.login=="claude[bot]" and .state=="CHANGES_REQUESTED" and .submitted_at > $t)] | length')
+          if [ "${reblocked:-0}" -gt 0 ]; then
+            echo "Claude re-posted a changes-requested this run; leaving the block."
+            exit 0
+          fi
+          ids=$(printf '%s' "$reviews" | jq -r --arg t "$SINCE" \
+            '.[] | select(.user.login=="claude[bot]" and .state=="CHANGES_REQUESTED" and .submitted_at <= $t) | .id')
+          if [ -z "$ids" ]; then echo "No stale claude[bot] changes-requested to clear."; exit 0; fi
+          for id in $ids; do
+            gh api -X PUT "repos/$REPO/pulls/$PR/reviews/$id/dismissals" \
+              -f message="Superseded by @claude re-review; no blockers remain." -f event=DISMISS \
+              && echo "Dismissed stale review $id"
+          done
+
+      # Tell the requester when their @claude run errored out, so the mention
+      # is not silently dropped with only a stub comment left behind.
+      - name: Notify on failed mention run
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh pr comment "${{ github.event.issue.number || github.event.pull_request.number }}" \
+            --repo "${{ github.repository }}" \
+            --body "The @claude run did not complete (a transient error or timeout; see the run log). Mention @claude again to retry."
+
+  claude-dismiss:
+    # Explicit human override: commenting "@claude dismiss" on a PR clears the
+    # automated "changes requested" verdict. Deterministic — no model, no
+    # judgment; a person decides. Only ever dismisses Claude's own review,
+    # never a human reviewer's, and the next review re-flags any real issue.
+    if: |
+      github.event.sender.type != 'Bot' && (
+        (github.event_name == 'issue_comment' && github.event.issue.pull_request && contains(github.event.comment.body, '@claude dismiss')) ||
+        (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@claude dismiss')) ||
+        (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@claude dismiss'))
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+      issues: write
+    steps:
+      - name: Dismiss Claude's changes-requested review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.issue.number || github.event.pull_request.number }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          ids=$(gh api "repos/$REPO/pulls/$PR/reviews" \
+            --jq '.[] | select(.user.login=="claude[bot]" and .state=="CHANGES_REQUESTED") | .id')
+          if [ -z "$ids" ]; then
+            echo "No outstanding claude[bot] changes-requested review to dismiss."
+            exit 0
+          fi
+          for id in $ids; do
+            gh api -X PUT "repos/$REPO/pulls/$PR/reviews/$id/dismissals" \
+              -f message="Dismissed via @claude dismiss by @$ACTOR." -f event=DISMISS \
+              && echo "Dismissed review $id"
+          done
+          gh pr comment "$PR" --repo "$REPO" \
+            --body "Dismissed the automated \"changes requested\" review at @$ACTOR's request. Trigger a fresh review anytime with a new Claude mention."

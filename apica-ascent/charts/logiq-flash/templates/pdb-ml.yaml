@@ -1,5 +1,5 @@
 {{- if .Values.ml.pdb.enabled }}
-# PodDisruptionBudget: keeps N-1 ML pods alive during node drains and cluster upgrades.
+# PodDisruptionBudget: evicts at most maxUnavailable ML pods at a time during node drains and cluster upgrades.
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
@@ -15,7 +15,7 @@ metadata:
     app.kubernetes.io/managed-by: {{ .Release.Service }}
     helm.sh/chart: {{ template "logiq-flash.chart" . }}
 spec:
-  minAvailable: {{ .Values.ml.pdb.minAvailable }}
+  maxUnavailable: {{ .Values.ml.pdb.maxUnavailable }}
   selector:
     matchLabels:
       app: {{ template "logiq-flash.name" . }}-ml
